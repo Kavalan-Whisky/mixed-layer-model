@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>海洋混合層加深 Mixed Layer Deepening</title>
+<style>
+:root{--bg:#120e2a;--panel:#1d1745;--panel2:#261d5c;--ink:#efecfd;--muted:#b3a9dd;
+--accent:#f59e0b;--accent2:#38bdf8;--accent3:#fb7185;--line:#3d2f7d}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;
+background:linear-gradient(180deg,#0a0720,var(--bg) 240px);color:var(--ink);line-height:1.55}
+.wrap{max-width:1060px;margin:0 auto;padding:16px 14px 40px}
+header{padding:22px 4px 8px}
+h1{margin:0 0 4px;font-size:clamp(24px,5vw,38px);letter-spacing:.02em}
+h1 .en{display:block;font-size:clamp(13px,2.6vw,17px);color:var(--accent);font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--muted);max-width:78ch;margin:8px 0 0}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 10px;
+font-size:12px;color:var(--accent);margin:2px 4px 2px 0;background:rgba(245,158,11,.07)}
+.grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:16px}
+@media(min-width:860px){.grid{grid-template-columns:340px 1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 10px;font-size:17px}
+.card h3{margin:14px 0 6px;font-size:14px;color:var(--accent)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;
+padding:7px 14px;font-size:14px;cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--accent);outline:none}
+button.active{background:var(--accent);color:#241a02;font-weight:700}
+.ctl{margin:12px 0}
+.ctl label{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+.ctl label output{color:var(--accent2);font-variant-numeric:tabular-nums;font-weight:600}
+.ctl small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+select{width:100%;padding:8px;border-radius:8px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .u{font-size:12px;color:var(--muted)}
+canvas{width:100%;height:auto;display:block;background:#0d0930;border:1px solid var(--line);border-radius:10px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:8px 2px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.badge{display:inline-block;border-radius:999px;padding:3px 14px;font-weight:700;font-size:14px}
+.badge.deep{background:rgba(56,189,248,.18);color:#7dd3fc;border:1px solid #38bdf8}
+.badge.shoal{background:rgba(245,158,11,.16);color:#fcd34d;border:1px solid #f59e0b}
+.badge.eq{background:rgba(52,211,153,.15);color:#6ee7b7;border:1px solid #34d399}
+.eq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;background:#0d0930;
+border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre;line-height:1.7}
+.note{color:var(--muted);font-size:13.5px}
+footer{margin-top:22px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>海洋混合層加深<span class="en">Mixed Layer Deepening · Kraus–Turner</span></h1>
+<p class="sub">冬季海面冷卻與強風攪拌把混合層向下「捲入」（entrainment）深層水，混合層加深至上百公尺；
+夏季加熱使浮力通量轉正，攪拌能量不足以對抗層化，混合層再層化（restratification）變淺。
+本頁以 Kraus–Turner bulk 模型積分完整的季節循環，並即時判讀目前處於加深或再層化 regime。</p>
+<div>
+<span class="tag">教學模型</span><span class="tag">簡化 bulk 模型</span><span class="tag">僅溫度層化（忽略鹽度）</span>
+</div>
+</header>
+
+<div class="grid">
+<section class="card" aria-label="控制面板">
+<h2>季節強迫與參數</h2>
+<div class="presets" id="presets">
+<button type="button" data-preset="natl" class="active">北大西洋型</button>
+<button type="button" data-preset="storm">強風海域</button>
+<button type="button" data-preset="tropical">熱帶弱季節</button>
+<button type="button" data-preset="southern">南半球</button>
+</div>
+
+<div class="ctl"><label>平均風速<output id="o-Umean"></output></label>
+<input type="range" id="Umean" min="3" max="18" step="0.5" value="9"></div>
+
+<div class="ctl"><label>風速季節振幅（冬季較強）<output id="o-Uamp"></output></label>
+<input type="range" id="Uamp" min="0" max="6" step="0.5" value="3"></div>
+
+<div class="ctl"><label>熱通量季節振幅 Q<sub>amp</sub><output id="o-Qamp"></output></label>
+<input type="range" id="Qamp" min="0" max="300" step="10" value="180">
+<small>Q 正值 = 海洋得熱（夏季），負值 = 失熱（冬季）；峰值約在第 200 天。</small></div>
+
+<div class="ctl"><label>年平均熱通量 Q<sub>mean</sub><output id="o-Qmean"></output></label>
+<input type="range" id="Qmean" min="-80" max="80" step="10" value="0"></div>
+
+<div class="ctl"><label>風攪拌效率 m<output id="o-m"></output></label>
+<input type="range" id="m" min="0.5" max="2.5" step="0.05" value="1.25">
+<small>Kraus–Turner 型能量預算中 u*³ 項的係數（示意值，文獻約 0.5–2.5）。</small></div>
+
+<div class="ctl"><label>熱通量回饋 λ<output id="o-lambda"></output></label>
+<input type="range" id="lambda" min="0" max="40" step="2" value="18">
+<small>Q<sub>net</sub> = Q<sub>seasonal</sub> − λ(T<sub>m</sub> − T<sub>ref</sub>)，模擬長波與蒸發回饋（簡化）。</small></div>
+
+<div class="ctl"><label>半球</label>
+<select id="hemi">
+<option value="1" selected>北半球（夏季約 7 月）</option>
+<option value="-1">南半球（季節相位相反）</option>
+</select></div>
+
+<div class="ctl"><label>檢視日期（剖面與 regime）<output id="o-day"></output></label>
+<input type="range" id="day" min="0" max="364" step="1" value="30">
+<small>拖曳查看該日的溫度剖面、捲入速率與 regime 判讀。</small></div>
+</section>
+
+<div>
+<section class="card" aria-label="季節循環統計">
+<h2>季節循環（第三年，前兩年為 spin-up）</h2>
+<div class="stats">
+<div class="stat"><div class="k">最大混合層深度</div><div class="v" id="s-hmax">–</div><div class="u" id="s-hmaxday">m</div></div>
+<div class="stat"><div class="k">最小混合層深度</div><div class="v" id="s-hmin">–</div><div class="u" id="s-hminday">m</div></div>
+<div class="stat"><div class="k">混合層溫度範圍</div><div class="v" id="s-Trange" style="font-size:16px">–</div><div class="u">°C</div></div>
+<div class="stat"><div class="k">檢視日深度 h</div><div class="v" id="s-hday">–</div><div class="u">m</div></div>
+<div class="stat"><div class="k">檢視日捲入速率 w<sub>e</sub></div><div class="v" id="s-we">–</div><div class="u">m day⁻¹</div></div>
+<div class="stat"><div class="k">檢視日浮力通量 B₀</div><div class="v" id="s-B0">–</div><div class="u">×10⁻⁸ m² s⁻³</div></div>
+</div>
+<p style="margin:12px 0 0">檢視日 regime：<span class="badge deep" id="regime-badge">–</span>
+<span class="note" id="regime-note"></span></p>
+<h3>混合層深度 h 與溫度 T<sub>m</sub></h3>
+<canvas id="cv-series" width="720" height="340" aria-label="混合層深度與溫度年循環圖"></canvas>
+<div class="legend">
+<span><span class="dot" style="background:#38bdf8"></span>h（m，左軸）</span>
+<span><span class="dot" style="background:#fb7185"></span>T<sub>m</sub>（°C，右軸）</span>
+<span>垂直虛線 = 檢視日期</span>
+</div>
+<h3>強迫：淨熱通量 Q<sub>net</sub> 與風速</h3>
+<canvas id="cv-forcing" width="720" height="220" aria-label="熱通量與風速年循環圖"></canvas>
+<div class="legend">
+<span><span class="dot" style="background:#f59e0b"></span>Q<sub>net</sub>（W m⁻²，左軸）</span>
+<span><span class="dot" style="background:#a78bfa"></span>風速（m s⁻¹，右軸）</span>
+</div>
+</section>
+
+<section class="card" style="margin-top:14px" aria-label="溫度剖面">
+<h2>檢視日溫度剖面 T(z)（示意）</h2>
+<canvas id="cv-profile" width="720" height="340" aria-label="溫度剖面圖"></canvas>
+<p class="note">混合層內溫度均勻為 T<sub>m</sub>；層下為給定的指數型溫躍層剖面（示意），
+捲入時混合層底的溫度跳躍 ΔT 決定需要多少攪拌能量才能加深。</p>
+</section>
+</div>
+</div>
+
+<section class="card" style="margin-top:14px">
+<h2>模型方程（簡化 bulk 模型）</h2>
+<div class="eq">u* = U·√(ρa Cd/ρw),        B0 = g·αT·Qnet/(ρ cp)     （B0 &gt; 0：加熱、穩定化）
+能量預算： ½·Δb·h·we = m·u*³ − ½·B0·h,   Δb = g·αT·(Tm − Tbelow(h))
+we = (2m·u*³ − B0·h) / (Δb·h)          （右式 &gt; 0 時捲入加深）
+若 2m·u*³ − B0·h ≤ 0：再層化，h 朝平衡深度 h* = 2m·u*³/B0 鬆弛變淺（τ = 6 天，簡化）
+h·dTm/dt = Qnet/(ρ cp) + we·(Tbelow − Tm)   （捲入冷水稀釋混合層溫度）
+Tbelow(h) = Tdeep + (Tref − Tdeep)·exp(−h/Hth)   （給定溫躍層，示意）</div>
+<p class="note">忽略鹽度、Ekman 抽吸、水平平流與內波混合；再層化以指數鬆弛簡化呈現，
+捲入速率上限 25 m day⁻¹ 避免 ΔT → 0 時發散。積分採 RK4、時間步 0.25 天，共 3 年並顯示第三年。
+參數為示意值，未經任何海域校準。</p>
+</section>
+
+<footer>
+<strong>免責聲明：</strong>本網站為非營利教育用途的簡化 bulk 教學模型，結果為示意值，
+不代表任何真實海域的混合層狀態，不可作為航行、漁業或工程決策依據。
+</footer>
+</div>
+
+<script>
+'use strict';
+var G = 9.81, ALPHA_T = 2e-4, RHO_CP = 4.1e6, RHO_A = 1.225, RHO_W = 1025, CD = 1.3e-3;
+
+var DEFAULTS = {
+  Umean: 9, Uamp: 3, Qmean: 0, Qamp: 180, m: 1.25, hemi: 1,
+  lambda: 18, TrefQ: 15, h0: 40, T0: 16,
+  Tref: 20, Tdeep: 4, Hth: 50, hmin: 5, hmax: 350, tauShoal: 6
+};
+function mergeParams(p) {
+  var out = {}, k;
+  for (k in DEFAULTS) out[k] = DEFAULTS[k];
+  if (p) for (k in p) out[k] = p[k];
+  return out;
+}
+function seasonalPhase(day, p) {
+  p = mergeParams(p);
+  return Math.cos(2 * Math.PI * (day - 200) / 365) * p.hemi;
+}
+function seasonalQ(day, p) {
+  p = mergeParams(p);
+  return p.Qmean + p.Qamp * seasonalPhase(day, p);
+}
+function netQ(day, Tm, p) {
+  p = mergeParams(p);
+  return seasonalQ(day, p) - p.lambda * (Tm - p.TrefQ);
+}
+function seasonalWind(day, p) {
+  p = mergeParams(p);
+  return Math.max(0.5, p.Umean - p.Uamp * seasonalPhase(day, p));
+}
+function frictionVelocity(U) { return U * Math.sqrt(RHO_A * CD / RHO_W); }
+function buoyancyFlux(Q) { return G * ALPHA_T * Q / RHO_CP; } /* m^2/s^3 */
+function tempBelow(h, p) {
+  p = mergeParams(p);
+  return p.Tdeep + (p.Tref - p.Tdeep) * Math.exp(-h / p.Hth);
+}
+/* Kraus-Turner energy budget. Returns regime + entrainment + dh/dt. */
+function entrainment(h, Tm, day, p) {
+  p = mergeParams(p);
+  var Q = netQ(day, Tm, p), U = seasonalWind(day, p);
+  var B0 = buoyancyFlux(Q), us = frictionVelocity(U);
+  var stir = 2 * p.m * Math.pow(us, 3);
+  var rhs = stir - B0 * h;
+  var dT = Math.max(Tm - tempBelow(h, p), 0.15);
+  var db = G * ALPHA_T * dT;
+  var hEq = B0 > 0 ? stir / B0 : Infinity;
+  var we = 0, dhdt, regime;
+  if (rhs > 0) {
+    we = Math.min(rhs / (db * h), 25 / 86400); /* m/s, capped */
+    dhdt = we * 86400;
+    regime = 'deepening';
+  } else if (rhs < 0) {
+    dhdt = -(h - Math.max(hEq, p.hmin)) / p.tauShoal;
+    regime = 'restratifying';
+  } else {
+    dhdt = 0;
+    regime = 'equilibrium';
+  }
+  return { Q: Q, U: U, B0: B0, ustar: us, stir: stir, rhs: rhs,
+           we: we, wePerDay: we * 86400, dhdt: dhdt, hEq: hEq,
+           dT: Tm - tempBelow(h, p), regime: regime };
+}
+function derivs(state, day, p) {
+  p = mergeParams(p);
+  var h = state[0], Tm = state[1];
+  var e = entrainment(h, Tm, day, p);
+  var dTm = (e.Q / RHO_CP * 86400) / h +
+            (e.we * 86400) * (tempBelow(h, p) - Tm) / h;
+  return [e.dhdt, dTm];
+}
+function simulate(params, opts) {
+  var p = mergeParams(params);
+  opts = opts || {};
+  var years = opts.years || 3, dt = opts.dt || 0.25;
+  var s = [opts.h0 !== undefined ? opts.h0 : p.h0,
+           opts.T0 !== undefined ? opts.T0 : p.T0];
+  var series = [], totalDays = 365 * years, displayStart = 365 * (years - 1);
+  var nextRecord = displayStart;
+  for (var t = 0; t < totalDays - 1e-9; t += dt) {
+    var k1 = derivs(s, t % 365, p);
+    var s2 = [s[0] + dt / 2 * k1[0], s[1] + dt / 2 * k1[1]];
+    var k2 = derivs(s2, (t + dt / 2) % 365, p);
+    var s3 = [s[0] + dt / 2 * k2[0], s[1] + dt / 2 * k2[1]];
+    var k3 = derivs(s3, (t + dt / 2) % 365, p);
+    var s4 = [s[0] + dt * k3[0], s[1] + dt * k3[1]];
+    var k4 = derivs(s4, (t + dt) % 365, p);
+    s[0] += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    s[1] += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    s[0] = Math.min(Math.max(s[0], p.hmin), p.hmax);
+    if (t + dt >= nextRecord && t + dt >= displayStart) {
+      var day = Math.round((t + dt) % 365);
+      var e = entrainment(s[0], s[1], day, p);
+      series.push({ day: day, h: s[0], Tm: s[1], Q: e.Q, U: e.U, B0: e.B0,
+                    wePerDay: e.wePerDay, regime: e.regime, hEq: e.hEq });
+      nextRecord += 1;
+    }
+  }
+  var hmax = series[0], hmin = series[0], Tmax = series[0], Tmin = series[0];
+  series.forEach(function (d) {
+    if (d.h > hmax.h) hmax = d;
+    if (d.h < hmin.h) hmin = d;
+    if (d.Tm > Tmax.Tm) Tmax = d;
+    if (d.Tm < Tmin.Tm) Tmin = d;
+  });
+  return { params: p, series: series, finalState: s.slice(),
+           hmax: hmax, hmin: hmin, Tmax: Tmax, Tmin: Tmin };
+}
+
+window.__app = {
+  DEFAULTS: DEFAULTS, seasonalQ: seasonalQ, netQ: netQ,
+  seasonalWind: seasonalWind, frictionVelocity: frictionVelocity,
+  buoyancyFlux: buoyancyFlux, tempBelow: tempBelow,
+  entrainment: entrainment, derivs: derivs, simulate: simulate
+};
+
+/* ---------- UI ---------- */
+function $(id) { return document.getElementById(id); }
+var PRESETS = {
+  natl:     { Umean: 9,  Uamp: 3, Qamp: 180, Qmean: 0,  m: 1.25, lambda: 18, hemi: '1' },
+  storm:    { Umean: 14, Uamp: 4, Qamp: 180, Qmean: 0,  m: 1.25, lambda: 18, hemi: '1' },
+  tropical: { Umean: 6,  Uamp: 1, Qamp: 60,  Qmean: 40, m: 1.25, lambda: 18, hemi: '1' },
+  southern: { Umean: 10, Uamp: 3, Qamp: 170, Qmean: 0,  m: 1.25, lambda: 18, hemi: '-1' }
+};
+function readParams() {
+  return {
+    Umean: parseFloat($('Umean').value), Uamp: parseFloat($('Uamp').value),
+    Qamp: parseFloat($('Qamp').value), Qmean: parseFloat($('Qmean').value),
+    m: parseFloat($('m').value), lambda: parseFloat($('lambda').value),
+    hemi: parseInt($('hemi').value, 10)
+  };
+}
+function fmt(x, d) { return x.toFixed(d === undefined ? 2 : d); }
+function ctx2d(id) {
+  var cv = $(id);
+  if (!cv || !cv.getContext) return null;
+  try { return cv.getContext('2d'); } catch (e) { return null; }
+}
+var MONTHS = ['1月', '3月', '5月', '7月', '9月', '11月'];
+function drawDual(id, series, keyA, colorA, keyB, colorB, unitA, unitB, viewDay, invertA) {
+  var ctx = ctx2d(id); if (!ctx) return;
+  var W = 720, H = id === 'cv-series' ? 340 : 220, L = 52, R = 52, T = 22, B = 38;
+  ctx.clearRect(0, 0, W, H);
+  var minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+  series.forEach(function (d) {
+    minA = Math.min(minA, d[keyA]); maxA = Math.max(maxA, d[keyA]);
+    minB = Math.min(minB, d[keyB]); maxB = Math.max(maxB, d[keyB]);
+  });
+  if (keyA === 'Q') { var mq = Math.max(Math.abs(minA), Math.abs(maxA)) * 1.1; minA = -mq; maxA = mq; }
+  else { minA = Math.min(0, minA); maxA *= 1.12; }
+  var padB = (maxB - minB) * 0.15 || 1; minB -= padB; maxB += padB;
+  function X(day) { return L + (W - L - R) * day / 365; }
+  function YA(v) {
+    var frac = (v - minA) / (maxA - minA);
+    return T + (H - T - B) * (invertA ? frac : 1 - frac);
+  }
+  function YB(v) { return T + (H - T - B) * (1 - (v - minB) / (maxB - minB)); }
+  ctx.font = '12px system-ui,sans-serif'; ctx.lineWidth = 1;
+  for (var g = 0; g <= 4; g++) {
+    var y = T + (H - T - B) * g / 4;
+    ctx.strokeStyle = '#3d2f7d';
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke();
+    var va = invertA ? minA + (maxA - minA) * g / 4 : maxA - (maxA - minA) * g / 4;
+    var vb = maxB - (maxB - minB) * g / 4;
+    ctx.fillStyle = colorA; ctx.fillText(fmt(va, 0), 10, y + 4);
+    ctx.fillStyle = colorB; ctx.fillText(fmt(vb, 0), W - R + 8, y + 4);
+  }
+  ctx.fillStyle = '#b3a9dd';
+  for (var mm = 0; mm < 6; mm++) ctx.fillText(MONTHS[mm], X(mm * 61) - 10, H - 14);
+  ctx.fillStyle = colorA; ctx.fillText(unitA, L, 14);
+  ctx.fillStyle = colorB; ctx.fillText(unitB, W - R - 30, 14);
+  if (keyA === 'Q') {
+    ctx.strokeStyle = 'rgba(239,236,253,0.45)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(L, YA(0)); ctx.lineTo(W - R, YA(0)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  function line(key, color, Y) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2.6; ctx.beginPath();
+    series.forEach(function (d, i) {
+      if (i === 0) ctx.moveTo(X(d.day), Y(d[key])); else ctx.lineTo(X(d.day), Y(d[key]));
+    });
+    ctx.stroke();
+  }
+  line(keyA, colorA, YA); line(keyB, colorB, YB);
+  ctx.strokeStyle = 'rgba(239,236,253,0.6)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(X(viewDay), T); ctx.lineTo(X(viewDay), H - B); ctx.stroke();
+  ctx.setLineDash([]);
+}
+function drawProfile(res, dayRec) {
+  var ctx = ctx2d('cv-profile'); if (!ctx) return;
+  var W = 720, H = 340, L = 56, R = 20, T = 18, B = 40, zMax = 320;
+  ctx.clearRect(0, 0, W, H);
+  var p = res.params;
+  var tMin = Math.min(p.Tdeep, dayRec.Tm) - 1, tMax = Math.max(dayRec.Tm, p.Tref) + 1;
+  function X(Tv) { return L + (W - L - R) * (Tv - tMin) / (tMax - tMin); }
+  function Y(z) { return T + (H - T - B) * z / zMax; }
+  ctx.font = '12px system-ui,sans-serif'; ctx.lineWidth = 1;
+  for (var g = 0; g <= 4; g++) {
+    var z = zMax * g / 4, y = Y(z);
+    ctx.strokeStyle = '#3d2f7d';
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke();
+    ctx.fillStyle = '#b3a9dd'; ctx.fillText(fmt(z, 0) + ' m', 4, y + 4);
+    var Tv = tMin + (tMax - tMin) * g / 4;
+    ctx.fillText(fmt(Tv, 0) + '°C', X(Tv) - 12, H - 16);
+  }
+  /* mixed layer band */
+  ctx.fillStyle = 'rgba(56,189,248,0.13)';
+  ctx.fillRect(L, Y(0), W - L - R, Y(Math.min(dayRec.h, zMax)) - Y(0));
+  /* profile: Tm in ML, tempBelow(z) beneath (continuous at z=h only via jump) */
+  ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 2.8; ctx.beginPath();
+  ctx.moveTo(X(dayRec.Tm), Y(0));
+  ctx.lineTo(X(dayRec.Tm), Y(Math.min(dayRec.h, zMax)));
+  ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.beginPath();
+  var started = false;
+  for (var zz = dayRec.h; zz <= zMax; zz += 4) {
+    var Tb = tempBelow(zz, p);
+    if (!started) { ctx.moveTo(X(Tb), Y(zz)); started = true; }
+    else ctx.lineTo(X(Tb), Y(zz));
+  }
+  ctx.stroke();
+  /* jump annotation */
+  var TbH = tempBelow(dayRec.h, p);
+  ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(X(TbH), Y(Math.min(dayRec.h, zMax)));
+  ctx.lineTo(X(dayRec.Tm), Y(Math.min(dayRec.h, zMax))); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#efecfd';
+  ctx.fillText('h = ' + fmt(dayRec.h, 0) + ' m，Tm = ' + fmt(dayRec.Tm, 1) + '°C', L + 12, Y(0) + 20);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillText('ΔT = ' + fmt(dayRec.Tm - TbH, 1) + '°C',
+    Math.min(X(TbH), X(dayRec.Tm)) + 6, Y(Math.min(dayRec.h, zMax)) - 8);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('層下溫躍層（示意）', X(tempBelow(220, p)) + 14, Y(220));
+}
+var REGIME_TEXT = {
+  deepening: ['捲入加深中', 'deep', '風攪拌 + 冷卻浮力通量供應的能量足以捲入深層水，h 正在加深。'],
+  restratifying: ['再層化變淺中', 'shoal', '加熱使浮力通量轉正且壓過風攪拌，h 朝平衡深度 h* 鬆弛變淺。'],
+  equilibrium: ['近乎平衡', 'eq', '攪拌能量與浮力通量恰好平衡，h 幾乎不變。']
+};
+function render() {
+  var p = readParams();
+  var viewDay = parseInt($('day').value, 10);
+  $('o-Umean').textContent = fmt(p.Umean, 1) + ' m/s';
+  $('o-Uamp').textContent = fmt(p.Uamp, 1) + ' m/s';
+  $('o-Qamp').textContent = fmt(p.Qamp, 0) + ' W/m²';
+  $('o-Qmean').textContent = fmt(p.Qmean, 0) + ' W/m²';
+  $('o-m').textContent = fmt(p.m);
+  $('o-lambda').textContent = fmt(p.lambda, 0) + ' W/m²/K';
+  $('o-day').textContent = '第 ' + viewDay + ' 天';
+  var res = simulate(p);
+  window.__app.lastResult = res;
+  var dayRec = res.series[0];
+  res.series.forEach(function (d) {
+    if (Math.abs(d.day - viewDay) < Math.abs(dayRec.day - viewDay)) dayRec = d;
+  });
+  $('s-hmax').textContent = fmt(res.hmax.h, 0);
+  $('s-hmaxday').textContent = 'm，於第 ' + res.hmax.day + ' 天';
+  $('s-hmin').textContent = fmt(res.hmin.h, 0);
+  $('s-hminday').textContent = 'm，於第 ' + res.hmin.day + ' 天';
+  $('s-Trange').textContent = fmt(res.Tmin.Tm, 1) + ' ～ ' + fmt(res.Tmax.Tm, 1);
+  $('s-hday').textContent = fmt(dayRec.h, 0);
+  $('s-we').textContent = fmt(dayRec.wePerDay);
+  $('s-B0').textContent = fmt(dayRec.B0 * 1e8, 1);
+  var rt = REGIME_TEXT[dayRec.regime] || REGIME_TEXT.equilibrium;
+  var badge = $('regime-badge');
+  badge.textContent = rt[0];
+  badge.className = 'badge ' + rt[1];
+  $('regime-note').textContent = rt[2] +
+    (isFinite(dayRec.hEq) ? '（h* ≈ ' + fmt(dayRec.hEq, 0) + ' m）' : '');
+  drawDual('cv-series', res.series, 'h', '#38bdf8', 'Tm', '#fb7185', 'h [m]', 'Tm [°C]', viewDay, true);
+  drawDual('cv-forcing', res.series, 'Q', '#f59e0b', 'U', '#a78bfa', 'Qnet [W/m²]', 'U [m/s]', viewDay, false);
+  drawProfile(res, dayRec);
+}
+['Umean', 'Uamp', 'Qamp', 'Qmean', 'm', 'lambda', 'hemi', 'day'].forEach(function (id) {
+  $(id).addEventListener('input', function () {
+    if (id !== 'day') {
+      document.querySelectorAll('#presets button').forEach(function (b) { b.classList.remove('active'); });
+    }
+    render();
+  });
+});
+document.querySelectorAll('#presets button').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var pr = PRESETS[btn.getAttribute('data-preset')];
+    if (!pr) return;
+    Object.keys(pr).forEach(function (k) { if ($(k)) $(k).value = pr[k]; });
+    document.querySelectorAll('#presets button').forEach(function (b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    render();
+  });
+});
+render();
+</script>
+</body>
+</html>
